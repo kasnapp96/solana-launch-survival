@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launch Survival — Solana memecoin launch backtester</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Launch Survival</h1>
+    <p class="sub">Solana memecoin launch backtester — test trading rules on real pool history, including tokens that already died. No survivorship bias.</p>
+    <p class="attr">Data: <a href="https://www.coingecko.com/" target="_blank" rel="noopener">CoinGecko API</a> &amp; <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener">GeckoTerminal</a></p>
+  </div>
+  <div class="sol-box" id="solBox">
+    <span class="sol-label">SOL now</span>
+    <strong id="solPrice">—</strong>
+    <span class="sol-src" id="solSrc">loading…</span>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="datasetCard">
+    <h2>Dataset</h2>
+    <div class="dataset-row">
+      <div id="datasetMeta">Loading bundled snapshot…</div>
+      <div class="dataset-actions">
+        <button id="btnSnapshot" class="btn primary" disabled>Use bundled snapshot</button>
+        <button id="btnLive" class="btn">Fetch live pools</button>
+        <label class="inline">max pools
+          <select id="liveCount"><option>10</option><option selected>20</option><option>30</option></select>
+        </label>
+      </div>
+    </div>
+    <div class="progress" id="liveProgress" hidden><div class="bar" id="liveBar"></div><span id="liveStatus"></span></div>
+    <p class="note">Live mode fetches the newest Solana pools from GeckoTerminal and pulls their 1-minute OHLCV through this server's proxy. Very new pools have thin history — most of their trades will end OPEN.</p>
+  </section>
+
+  <section class="card">
+    <h2>Rules</h2>
+    <div class="presets">
+      <span>Presets:</span>
+      <button class="btn preset" data-preset="studyB">Study B</button>
+      <button class="btn preset" data-preset="snipe">Migration snipe</button>
+      <button class="btn preset" data-preset="hold24">Hold 24h</button>
+    </div>
+    <div class="grid">
+      <label>Entry delay (min)
+        <select id="entryDelay"><option value="0">0</option><option value="5" selected>5</option><option value="15">15</option><option value="30">30</option><option value="60">60</option></select>
+      </label>
+      <label>Take profit (%)
+        <select id="tp"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="300">300</option><option value="">none</option></select>
+      </label>
+      <label>Stop loss (%)
+        <select id="sl"><option value="30">30</option><option value="50" selected>50</option><option value="70">70</option><option value="">none</option></select>
+      </label>
+      <label>Time exit
+        <select id="timeExit"><option value="60">1h</option><option value="120">2h</option><option value="360">6h</option><option value="720" selected>12h</option><option value="1440">24h</option></select>
+      </label>
+      <label>Position (USD)
+        <select id="position"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select>
+      </label>
+      <label>Starting capital (USD)
+        <input id="capital" type="number" value="100" min="10" step="10">
+      </label>
+      <label>Fee model
+        <select id="feeModel">
+          <option value="gmgn" selected>GMGN — 1% + 0.006 SOL/tx</option>
+          <option value="cheap">Cheap — 1% flat</option>
+          <option value="jupiter">Jupiter Ultra — 0.1% + 0.002 SOL/tx</option>
+        </select>
+      </label>
+      <label>Slippage (%)
+        <select id="slippage"><option value="0">0</option><option value="1" selected>1</option><option value="3">3</option><option value="5">5</option></select>
+      </label>
+      <label>Max concurrent positions
+        <select id="maxConc"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option></select>
+      </label>
+    </div>
+    <button id="btnRun" class="btn primary big" disabled>Run backtest</button>
+    <span id="runHint" class="note">Load a dataset first.</span>
+  </section>
+
+  <section class="card" id="resultsCard" hidden>
+    <h2>Results</h2>
+    <div class="cards" id="summaryCards"></div>
+    <h3>Equity curve</h3>
+    <canvas id="equityChart" width="900" height="260"></canvas>
+    <p class="note" id="equityNote"></p>
+    <h3>Per-pool trades</h3>
+    <div class="table-wrap"><table id="tradesTable">
+      <thead><tr><th>Symbol</th><th>Entry</th><th>Entry delay</th><th>Exit</th><th>Reason</th><th>Return</th><th>Net PnL</th><th>Fees</th><th>Peak ×</th><th>Pool</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <section class="card honesty">
+    <h2>What this does NOT cover</h2>
+    <ul>
+      <li>Execution at the candle close is optimistic — real fills happen inside the candle, at worse prices, especially on fast rugs.</li>
+      <li>Slippage and fees are assumptions (the presets), not measured fills. Thin pools can slip far more than 5%.</li>
+      <li>Small sample: a few dozen pools from one week (Dec 2026). Do not generalise to all launches.</li>
+      <li>TP / SL are checked once per 1-minute candle, not tick-by-tick; intra-candle wicks beyond the close are only partly captured (high/low are used).</li>
+      <li>For very active pools the 1,500-candle cap means history may start hours after launch; those trades enter at the first available candle and are flagged as <strong>late entries</strong> in the table (entry delay &gt; 60 min). Pools whose history starts more than 24h after creation are excluded, not traded.</li>
+      <li>Tokens with no GeckoTerminal pool are absent from the dataset — see snapshot-meta.json for what failed to load.</li>
+      <li>Paper trading only. Not financial advice.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>CoinGecko data at work</h2>
+    <p>Live SOL price above comes from the CoinGecko API (<code>/simple/price</code>) via this server, cached 60s. The bundled snapshot's hourly SOL series comes from CoinGecko <code>/coins/solana/market_chart</code> and is used to price the fixed-SOL part of each fee at trade time. Pool history comes from GeckoTerminal (a CoinGecko product). No API key is required; an optional <code>COINGECKO_API_KEY</code> raises the rate limit.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Powered by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a> &amp; <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener">GeckoTerminal</a> · Paper trading only. Not financial advice. · MIT License</p>
+</footer>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
